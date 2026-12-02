@@ -134,6 +134,46 @@ class TestSubstituteHolidays:
         assert sub_date in holidays
         assert holidays[sub_date].name == "개천절 대체공휴일"
         assert holidays[sub_date].is_substitute is True
+        assert date(2028, 10, 6) not in holidays
+
+    def test_same_day_holidays_get_one_substitute(self):
+        holidays = {h.date: h for h in get_holidays(2025)}
+
+        assert holidays[date(2025, 5, 6)].name == "어린이날 대체공휴일"
+        assert holidays[date(2025, 5, 6)].is_substitute is True
+        assert is_holiday("2025-05-06") is True
+        assert is_holiday("2025-05-07") is False
+
+    def test_colliding_substitutes_extend_to_next_day(self):
+        holidays = {h.date: h for h in get_holidays(2036)}
+
+        assert holidays[date(2036, 10, 6)].name == "개천절 대체공휴일"
+        assert holidays[date(2036, 10, 6)].is_substitute is True
+        assert holidays[date(2036, 10, 7)].name == "추석 대체공휴일"
+        assert holidays[date(2036, 10, 7)].is_substitute is True
+
+    def test_weekday_overlap_inside_chuseok_block(self):
+        holidays = {h.date: h for h in get_holidays(2039)}
+
+        assert holidays[date(2039, 10, 4)].name == "개천절 대체공휴일"
+        assert holidays[date(2039, 10, 4)].is_substitute is True
+        assert holidays[date(2039, 10, 5)].name == "추석 대체공휴일"
+        assert holidays[date(2039, 10, 5)].is_substitute is True
+
+    def test_distinct_weekend_holidays_get_two_substitutes(self):
+        holidays = get_holidays(2039)
+        substitute_dates = {h.date for h in holidays if h.is_substitute}
+
+        assert date(2039, 5, 2) in substitute_dates
+        assert date(2039, 5, 3) in substitute_dates
+
+    def test_same_day_holidays_on_a_weekday_get_one_substitute(self):
+        holidays = {h.date: h for h in get_holidays(2044)}
+
+        assert holidays[date(2044, 5, 2)].name == "노동절 대체공휴일"
+        assert holidays[date(2044, 5, 6)].name == "어린이날 대체공휴일"
+        assert holidays[date(2044, 5, 6)].is_substitute is True
+        assert date(2044, 5, 7) not in holidays
 
 
 class TestGetHolidays:

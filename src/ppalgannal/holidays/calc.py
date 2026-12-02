@@ -7,9 +7,11 @@ from ppalgannal.holidays.constant import (
     SOLAR_HOLIDAYS,
     SPECIAL_HOLIDAYS,
     Holiday,
-    SubstituteRule,
 )
-from ppalgannal.holidays.substitute import add_substitute_holidays
+from ppalgannal.holidays.substitute import (
+    HolidayUnit,
+    add_substitute_holidays,
+)
 from ppalgannal.lunar.convert import lunar_to_solar
 
 
@@ -22,56 +24,60 @@ def _add_holiday(
 
 def _build_holidays(
     year: int,
-) -> tuple[
-    dict[date, Holiday],
-    dict[date, SubstituteRule],
-    list[tuple[date, ...]],
-    set[date],
-]:
+) -> tuple[dict[date, Holiday], list[HolidayUnit]]:
     holidays: dict[date, Holiday] = {}
-    rules: dict[date, SubstituteRule] = {}
-    three_day_groups: list[tuple[date, ...]] = []
-    overlapping_dates: set[date] = set()
+    units: list[HolidayUnit] = []
 
     for definition in SOLAR_HOLIDAYS:
         holiday_date = date(year, definition.month, definition.day)
         _add_holiday(holidays, Holiday(date=holiday_date, name=definition.name))
-        rules[holiday_date] = definition.substitute
+        units.append(
+            HolidayUnit(
+                dates=(holiday_date,),
+                name=definition.name,
+                rule=definition.substitute,
+            ),
+        )
 
     for definition in LUNAR_HOLIDAYS:
         center = lunar_to_solar(year, definition.month, definition.day)
         if definition.three_day:
             dates = (center - timedelta(days=1), center, center + timedelta(days=1))
-            three_day_groups.append(dates)
             names = (
                 f"{definition.name} 전날",
                 definition.name,
                 f"{definition.name} 다음날",
             )
-            overlapping_dates.update(day for day in dates if day in holidays)
         else:
             dates = (center,)
             names = (definition.name,)
 
+        units.append(
+            HolidayUnit(
+                dates=dates,
+                name=definition.name,
+                rule=definition.substitute,
+            ),
+        )
         for holiday_date, name in zip(dates, names, strict=True):
             _add_holiday(holidays, Holiday(date=holiday_date, name=name))
-            rules[holiday_date] = definition.substitute
 
     for definition in SPECIAL_HOLIDAYS.get(year, ()):
-        holiday_date = date(year, definition.month, definition.day)
         _add_holiday(
             holidays,
-            Holiday(date=holiday_date, name=definition.name, is_substitute=False),
+            Holiday(
+                date=date(year, definition.month, definition.day),
+                name=definition.name,
+            ),
         )
-        rules[holiday_date] = definition.substitute
 
-    return holidays, rules, three_day_groups, overlapping_dates
+    return holidays, units
 
 
 @lru_cache(maxsize=16)
 def _get_holidays(year: int) -> tuple[Holiday, ...]:
-    holidays, rules, three_day_groups, overlapping_dates = _build_holidays(year)
-    add_substitute_holidays(holidays, rules, three_day_groups, overlapping_dates)
+    holidays, units = _build_holidays(year)
+    add_substitute_holidays(holidays, units)
 
     return tuple(
         sorted(
